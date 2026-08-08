@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable
 
-from src.store.ids import entity_key, notebook_key, safe_document_filename
+from src.store.ids import entity_key, notebook_key, safe_document_filename, safe_path_component
 from src.store.models import (
     ArtifactRecord,
     NormalizedNotebookSnapshot,
@@ -20,7 +20,7 @@ class SnapshotWriter:
     def write_snapshot(self, snapshot: NormalizedNotebookSnapshot, run: SyncRunRecord) -> Path:
         self._paths.ensure_directories()
         notebook_part = notebook_key(snapshot.notebook.raw_id, snapshot.notebook.derived_key)
-        notebook_dir = self._paths.snapshots_dir / "notebooks" / notebook_part
+        notebook_dir = self._paths.snapshots_dir / "notebooks" / safe_path_component(notebook_part)
         sources_dir = notebook_dir / "sources"
         artifacts_dir = notebook_dir / "artifacts"
         documents_dir = notebook_dir / "documents"
@@ -32,16 +32,16 @@ class SnapshotWriter:
         expected_source_files: set[Path] = set()
         for source in snapshot.sources:
             source_part = entity_key(source.raw_id, source.derived_key)
-            target = sources_dir / f"{source_part}.json"
+            target = sources_dir / f"{safe_path_component(source_part)}.json"
             target.write_text(canonical_json(source.to_dict()), encoding="utf-8")
             expected_source_files.add(target)
 
         expected_artifact_files: set[Path] = set()
         for artifact in snapshot.artifacts:
             artifact_part = entity_key(artifact.raw_id, artifact.derived_key)
-            artifact_dir = artifacts_dir / artifact.artifact_kind
+            artifact_dir = artifacts_dir / safe_path_component(artifact.artifact_kind)
             artifact_dir.mkdir(parents=True, exist_ok=True)
-            target = artifact_dir / f"{artifact_part}.json"
+            target = artifact_dir / f"{safe_path_component(artifact_part)}.json"
             target.write_text(canonical_json(artifact.to_dict()), encoding="utf-8")
             expected_artifact_files.add(target)
 
@@ -77,7 +77,7 @@ class SnapshotWriter:
         artifacts: Iterable[ArtifactRecord],
         expected_files: set[Path],
     ) -> None:
-        expected_kinds = {artifact.artifact_kind for artifact in artifacts}
+        expected_kinds = {safe_path_component(artifact.artifact_kind) for artifact in artifacts}
         for kind_dir in artifacts_dir.iterdir():
             if not kind_dir.is_dir():
                 continue

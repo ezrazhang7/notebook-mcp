@@ -215,6 +215,17 @@ class NotebookLMHttpConnector:
                 "NotebookLM endpoint appears to have changed.",
                 details={"status_code": status_code, "url": exc.geturl()},
             ) from exc
+        if status_code == 429:
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            raise TransportError(
+                "NotebookLM rate-limited the request.",
+                details={
+                    "status_code": status_code,
+                    "url": exc.geturl(),
+                    "retry_after": retry_after,
+                },
+                retryable=True,
+            ) from exc
         raise TransportError(
             "NotebookLM HTTP request returned an unexpected status.",
             details={"status_code": status_code, "url": exc.geturl()},

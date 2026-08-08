@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from time import sleep
 from typing import Protocol, TypeVar
 
 from src.auth.bootstrap import PlaywrightUnavailableError
@@ -46,11 +47,15 @@ class FailoverNotebookLMConnector:
         auth_manager: NotebookLMAuthManager,
         playwright_connector: RawNotebookLMConnector | None = None,
         auto_recover_auth: bool = True,
+        max_transport_retries: int = 2,
+        backoff_base_seconds: float = 1.0,
     ) -> None:
         self._http_connector = http_connector
         self._auth_manager = auth_manager
         self._playwright_connector = playwright_connector
         self._auto_recover_auth = auto_recover_auth
+        self._max_transport_retries = max(0, max_transport_retries)
+        self._backoff_base_seconds = max(0.0, backoff_base_seconds)
 
     def probe(self) -> ConnectorHealth:
         return self._call_with_failover(lambda connector: connector.probe())
@@ -82,13 +87,13 @@ class FailoverNotebookLMConnector:
         operation: Callable[[RawNotebookLMConnector], ConnectorResult],
     ) -> ConnectorResult:
         try:
-            return operation(self._http_connector)
+            return self._call_with_retries(operation)
         except AuthExpiredError as exc:
             if not self._auto_recover_auth:
                 raise
             self._attempt_auth_recovery(exc)
             try:
-                return operation(self._http_connector)
+                return self._call_with_retries(operation)
             except AuthExpiredError:
                 if self._playwright_connector is not None:
                     return operation(self._playwright_connector)
@@ -97,6 +102,20 @@ class FailoverNotebookLMConnector:
             if self._playwright_connector is not None and exc.retryable:
                 return operation(self._playwright_connector)
             raise
+
+    def _call_with_retries(
+        self,
+        operation: Callable[[RawNotebookLMConnector], ConnectorResult],
+    ) -> ConnectorResult:
+        attempt = 0
+        while True:
+            try:
+                return operation(self._http_connector)
+            except TransportError as exc:
+                if not exc.retryable or attempt >= self._max_transport_retries:
+                    raise
+                sleep(self._backoff_base_seconds * (2**attempt))
+                attempt += 1
 
     def _attempt_auth_recovery(self, original_error: NotebookLMConnectorError) -> None:
         try:

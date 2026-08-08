@@ -55,3 +55,13 @@ def artifact_fallback_url(notebook_part: str, artifact_kind: str, artifact_part:
 
 def safe_document_filename(document_id: str) -> str:
     return quote(document_id, safe="") + ".json"
+
+
+def safe_path_component(value: str) -> str:
+    """Encode an entity key so it can never traverse outside its snapshot directory.
+
+    Raw NotebookLM identifiers come from a remote, undocumented API and must be
+    treated as untrusted when used as filesystem path components.
+    """
+    encoded = quote(value, safe="")
+    return encoded or "_empty_"

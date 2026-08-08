@@ -225,6 +225,7 @@ class Terminal2ConnectorTests(unittest.TestCase):
                 ),
                 auth_manager=auth_manager,
                 playwright_connector=SequencedConnector([fallback_payload]),
+                max_transport_retries=0,
             )
 
             self.assertEqual(connector.list_notebooks(), fallback_payload)

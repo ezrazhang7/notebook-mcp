@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from src.runtime_logging import configure_logging
 from src.store.settings import StorePaths
 
 from .backend import NullResearchBackend, SQLiteResearchBackend, build_demo_backend
@@ -54,6 +55,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    configure_logging()
     args = parse_args()
     config = ServerConfig.from_env()
 

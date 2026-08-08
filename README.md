@@ -10,6 +10,8 @@
 
 The system is still oriented toward careful operator setup. NotebookLM integration depends on undocumented behavior and may drift.
 
+> **Integration reality check.** Consumer NotebookLM (rebranded "Gemini Notebook" in July 2026) has no public API. This repository talks to it through operator-discovered internal endpoints plus browser-cookie auth, which Google can change or break at any time — treat every sync failure as possible endpoint drift, not a bug. The committed default endpoint template is an **unverified guess** and is not expected to work until you run endpoint discovery against your own authenticated session. If your organization has Google Cloud, the sanctioned alternative is the **NotebookLM Enterprise API** (September 2025), which offers supported programmatic notebook access; this repo does not implement that path yet.
+
 ## Current Status
 
 Implemented today:
@@ -20,11 +22,13 @@ Implemented today:
 - retrieval and MCP transport/runtime smoke coverage
 - Streamable HTTP MCP server with `local-dev` and `bearer` auth modes
 
-Not packaged yet:
+- `pyproject.toml` packaging metadata (stdlib-only runtime, optional `browser` extra) and GitHub Actions CI
+- an operator sync CLI: `python -m src.sync <notebook-id>`
 
-- there is no `pyproject.toml`, lockfile, or pinned dependency manifest in this repository
-- sync and reindex are implemented as library surfaces, not stable operator CLIs
+Still outstanding:
+
 - real private-account validation is still required before treating the system as deployment-ready
+- the default NotebookLM endpoint template has never been verified against a live session
 
 ## Repository Layout
 
@@ -45,11 +49,12 @@ Not packaged yet:
 
 ## Install And Validate
 
-This repository currently has no dependency manifest. The baseline validation path uses the Python standard library only.
+The runtime uses the Python standard library only; Playwright is an optional extra.
 
 1. Create and activate a virtual environment.
-2. Copy `.env.example` to your local shell or local env tooling as needed. Do not commit secrets.
-3. Run the baseline test harness:
+2. Optional: `pip install -e .` (or `pip install -e '.[browser]'` for Playwright flows). Running from a checkout without installing also works.
+3. Copy `.env.example` to your local shell or local env tooling as needed. Do not commit secrets.
+4. Run the baseline test harness:
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -108,9 +113,16 @@ Session state is stored under `.local/notebook-mcp/auth/session.json`. On Window
 
 ## Sync And Reindex
 
-The sync and reindex implementations exist, but they are currently library-first surfaces rather than stable operator CLIs.
+Sync one notebook into the canonical local store:
 
-Key entry points:
+```powershell
+python -m src.sync <notebook-id>
+python -m src.sync <notebook-id> --playwright-fallback --auto-recover-auth
+```
+
+The command validates the saved auth session, loads (or bootstraps) the endpoint config, warns when it is running on the unverified default endpoint template, and prints a scrubbed sync outcome.
+
+Library entry points:
 
 - `src.sync.service.NotebookSyncService`
 - `src.sync.reindex.PersistedChunkReindexer`
@@ -169,6 +181,8 @@ Public tools:
 - Remote exposure should use `bearer` mode with a strong token managed outside the repository and an explicit `NOTEBOOK_MCP_ALLOWED_ORIGINS` allowlist.
 - The endpoint config file is not a secret store. It must not contain cookies, session exports, or bearer tokens.
 - Treat NotebookLM endpoint discovery output as unstable operator config, not a durable public API contract.
+- Browser-cookie auth grants a full Google account session, not a NotebookLM-scoped token. Protect `.local/notebook-mcp/auth/` accordingly; on non-Windows runtimes the session file is permission-hardened plaintext, not encrypted.
+- **Prompt injection**: `search` and `fetch` return NotebookLM-derived document text verbatim. That text originates from synced sources and generated artifacts and must be treated as untrusted input by any model consuming this server — instructions embedded in notebook content can attempt to steer the calling agent. Keep this server read-only and review agent-side mitigations before wiring it into autonomous flows.
 
 ## More Documentation
 

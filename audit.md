@@ -1,3 +1,7 @@
+> Historical snapshot (pre-2026-08). Several findings below are fixed on later
+> commits (import coherence, SQLite MCP backend, bearer auth, origin handling,
+> protected session storage, .gitignore coverage). Kept for provenance.
+
 • Findings
 
   - High: the retrieval stack does not import cleanly, so the real search path     

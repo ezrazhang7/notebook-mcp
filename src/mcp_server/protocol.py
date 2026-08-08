@@ -20,6 +20,7 @@ SERVER_INFO = {
     "title": "Notebook MCP",
     "version": "0.1.0",
 }
+MAX_SESSIONS = 256
 
 
 @dataclass(slots=True)
@@ -148,6 +149,9 @@ class McpProtocolServer:
             session_id=uuid.uuid4().hex,
             protocol_version=negotiated_version,
         )
+        while len(self._sessions) >= MAX_SESSIONS:
+            oldest_session_id = next(iter(self._sessions))
+            del self._sessions[oldest_session_id]
         self._sessions[session.session_id] = session
 
         return {

@@ -20,6 +20,7 @@ from .protocol import (
 
 JSONDict = dict[str, Any]
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
+MAX_REQUEST_BODY_BYTES = 1_048_576
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +67,10 @@ class McpHttpServer(ThreadingHTTPServer):
         super().__init__(server_address, request_handler_class)
         self.protocol_server = protocol_server
         self.config = config
+
+
+class _BodyTooLargeError(ValueError):
+    pass
 
 
 class McpRequestHandler(BaseHTTPRequestHandler):
@@ -132,6 +137,12 @@ class McpRequestHandler(BaseHTTPRequestHandler):
 
         try:
             body = self._read_json_body()
+        except _BodyTooLargeError as error:
+            self._send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                self.server.protocol_server.build_transport_error(-32600, str(error)),
+            )
+            return
         except ValueError as error:
             self._send_json(
                 HTTPStatus.BAD_REQUEST,
@@ -219,7 +230,16 @@ class McpRequestHandler(BaseHTTPRequestHandler):
         if raw_length is None:
             raise ValueError("Missing Content-Length header.")
 
-        length = int(raw_length)
+        try:
+            length = int(raw_length)
+        except ValueError as error:
+            raise ValueError("Content-Length header must be an integer.") from error
+        if length < 0:
+            raise ValueError("Content-Length header must not be negative.")
+        if length > MAX_REQUEST_BODY_BYTES:
+            raise _BodyTooLargeError(
+                f"Request body exceeds the {MAX_REQUEST_BODY_BYTES} byte limit."
+            )
         data = self.rfile.read(length)
         try:
             return json.loads(data.decode("utf-8"))
@@ -428,9 +448,19 @@ class McpRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def serve_streamable_http(protocol_server: McpProtocolServer, config: ServerConfig) -> None:
+def validate_server_config(config: ServerConfig) -> None:
     if config.transport != "streamable-http":
         raise ValueError(f"Unsupported transport: {config.transport}")
+    if config.auth_mode not in {"local-dev", "bearer"}:
+        raise ValueError(f"Unsupported auth mode: {config.auth_mode}")
+    if config.auth_mode == "bearer" and not config.bearer_token:
+        raise ValueError(
+            "Bearer auth mode requires NOTEBOOK_MCP_BEARER_TOKEN to be configured."
+        )
+
+
+def serve_streamable_http(protocol_server: McpProtocolServer, config: ServerConfig) -> None:
+    validate_server_config(config)
 
     server = McpHttpServer(
         (config.host, config.port),

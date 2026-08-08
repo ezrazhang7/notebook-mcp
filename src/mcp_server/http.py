@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import os
 from hmac import compare_digest
 from dataclasses import dataclass
@@ -21,6 +22,8 @@ from .protocol import (
 JSONDict = dict[str, Any]
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
 MAX_REQUEST_BODY_BYTES = 1_048_576
+
+logger = logging.getLogger("notebook_mcp.http")
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,7 +220,7 @@ class McpRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, response_body, headers=headers)
 
     def log_message(self, format: str, *args: Any) -> None:
-        return
+        logger.debug("%s %s", self.client_address[0], format % args)
 
     def _is_endpoint_request(self) -> bool:
         return self.path == self.server.config.endpoint_path
@@ -361,6 +364,11 @@ class McpRequestHandler(BaseHTTPRequestHandler):
             }
 
         if not is_allowed:
+            logger.warning(
+                "Rejected request from %s with disallowed Origin %r",
+                self.client_address[0],
+                normalized_origin,
+            )
             self._send_json(
                 HTTPStatus.FORBIDDEN,
                 self.server.protocol_server.build_transport_error(
@@ -425,6 +433,7 @@ class McpRequestHandler(BaseHTTPRequestHandler):
             return False
 
     def _send_unauthorized(self, message: str) -> None:
+        logger.warning("Unauthorized request from %s: %s", self.client_address[0], message)
         self._send_json(
             HTTPStatus.UNAUTHORIZED,
             self.server.protocol_server.build_transport_error(-32001, message),

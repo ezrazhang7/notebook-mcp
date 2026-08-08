@@ -11,11 +11,13 @@ from src.notebooklm_client.endpoints import ensure_endpoint_config, load_endpoin
 from src.notebooklm_client.errors import NotebookLMConnectorError
 from src.notebooklm_client.http_connector import NotebookLMHttpConnector
 from src.notebooklm_client.playwright_connector import PlaywrightNotebookLMConnector
+from src.runtime_logging import configure_logging
 from src.store.settings import StorePaths
 from src.sync.service import NotebookSyncService
 
 
 def main() -> int:
+    configure_logging()
     parser = argparse.ArgumentParser(
         description="Sync one NotebookLM notebook into the canonical local store."
     )

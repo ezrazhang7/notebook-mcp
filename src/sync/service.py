@@ -6,6 +6,7 @@ from uuid import uuid4
 from src.index import ChunkingPolicy
 from src.store import SnapshotWriter, SQLiteStore, StorePaths
 from src.store.models import NormalizedNotebookSnapshot, SyncFailure, SyncOutcome, SyncRunRecord, utc_now_iso
+from src.sync.adapter import fetch_notebook_mapping
 from src.sync.chunks import generate_chunk_records
 from src.sync.normalize import normalize_notebook_bundle
 from src.sync.types import NotebookConnector
@@ -38,7 +39,7 @@ class NotebookSyncService:
         self._store.record_sync_run_start(running)
 
         try:
-            raw_bundle = connector.fetch_notebook(notebook_id)
+            raw_bundle = fetch_notebook_mapping(connector, notebook_id)
             snapshot = self._with_chunks(normalize_notebook_bundle(raw_bundle, synced_at=started_at))
             self._store.replace_notebook_snapshot(snapshot)
             self._persist_chunks(snapshot)

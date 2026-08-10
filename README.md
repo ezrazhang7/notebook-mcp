@@ -113,14 +113,15 @@ Session state is stored under `.local/notebook-mcp/auth/session.json`. On Window
 
 ## Sync And Reindex
 
-Sync one notebook into the canonical local store:
+Sync one notebook — or every visible notebook — into the canonical local store:
 
 ```powershell
 python -m src.sync <notebook-id>
 python -m src.sync <notebook-id> --playwright-fallback --auto-recover-auth
+python -m src.sync --all
 ```
 
-The command validates the saved auth session, loads (or bootstraps) the endpoint config, warns when it is running on the unverified default endpoint template, and prints a scrubbed sync outcome.
+The command validates the saved auth session, loads (or bootstraps) the endpoint config, warns when it is running on the unverified default endpoint template, and prints a scrubbed sync outcome. With `--all`, the notebook list comes from the connector's `list_notebooks()` and each notebook is synced in turn; a failure on one notebook is reported in the combined output without aborting the rest.
 
 Library entry points:
 
